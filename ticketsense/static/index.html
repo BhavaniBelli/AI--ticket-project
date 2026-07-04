@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TicketSense — Support Intelligence Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0d1512; --panel:#131f1a; --panel-2:#182720; --line:#233830;
+    --text:#e9f1ec; --muted:#8ca99b; --faint:#5d7a6c;
+    --amber:#ffb454; --amber-dim:rgba(255,180,84,.12);
+    --red:#ff6b6b; --blue:#6bb8ff; --green:#58c989; --gray:#8ca99b;
+    --radius:14px;
+    --mono:'IBM Plex Mono',ui-monospace,monospace;
+    --display:'Bricolage Grotesque','Inter',sans-serif;
+    --body:'Inter',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:15px;line-height:1.55;
+       background-image:radial-gradient(1200px 500px at 70% -10%, rgba(255,180,84,.06), transparent 60%)}
+  a{color:var(--amber)}
+  button{font-family:inherit}
+  :focus-visible{outline:2px solid var(--amber);outline-offset:2px;border-radius:6px}
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px 80px}
+
+  /* header */
+  header{display:flex;align-items:center;justify-content:space-between;padding:22px 0 8px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(140deg,var(--amber),#e07b39);
+        display:grid;place-items:center;font-family:var(--display);font-weight:700;color:#1c1207;font-size:19px}
+  .brand h1{font-family:var(--display);font-size:21px;font-weight:700;letter-spacing:-.01em}
+  .brand small{display:block;color:var(--muted);font-size:12px;font-weight:400;font-family:var(--body)}
+  .health{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px;color:var(--muted);
+          background:var(--panel);border:1px solid var(--line);padding:8px 14px;border-radius:999px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+  .dot.ok{background:var(--green);box-shadow:0 0 8px rgba(88,201,137,.7)}
+  .dot.warn{background:var(--amber)}
+
+  /* query console — signature element */
+  .console{margin-top:26px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+           padding:26px 26px 20px;position:relative;overflow:hidden}
+  .console::before{content:"";position:absolute;inset:0 0 auto 0;height:2px;
+                   background:linear-gradient(90deg,transparent,var(--amber),transparent)}
+  .console h2{font-family:var(--display);font-size:28px;font-weight:600;letter-spacing:-.02em;margin-bottom:4px}
+  .console p.sub{color:var(--muted);font-size:14px;margin-bottom:18px}
+  .qrow{display:flex;gap:10px}
+  .qrow input{flex:1;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--text);
+              font-family:var(--mono);font-size:14px;padding:14px 16px}
+  .qrow input::placeholder{color:var(--faint)}
+  .qrow button{background:var(--amber);color:#1c1207;border:none;border-radius:10px;padding:0 22px;
+               font-weight:600;font-size:14px;cursor:pointer}
+  .qrow button:hover{filter:brightness(1.08)}
+  .qrow button:disabled{opacity:.5;cursor:wait}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .chip{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;
+        padding:6px 13px;font-size:12.5px;cursor:pointer}
+  .chip:hover{border-color:var(--amber);color:var(--amber)}
+
+  /* answer card */
+  .answer{margin-top:16px;background:var(--panel-2);border:1px solid var(--line);border-radius:var(--radius);
+          padding:20px 22px;display:none}
+  .answer.show{display:block;animation:rise .25s ease}
+  @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .answer .meta{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+  .badge{font-family:var(--mono);font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .badge.llm{color:var(--green);border-color:rgba(88,201,137,.4)}
+  .badge.fallback{color:var(--amber);border-color:rgba(255,180,84,.4)}
+  .answer .text{font-size:17px;font-weight:500;line-height:1.5}
+  details.plan{margin-top:14px}
+  details.plan summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-family:var(--mono)}
+  details.plan pre{margin-top:8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;
+                   padding:14px;font-family:var(--mono);font-size:12px;color:#b9d4c6;overflow-x:auto}
+  .rtable{width:100%;border-collapse:collapse;margin-top:12px;font-size:12.5px;font-family:var(--mono)}
+  .rtable th{color:var(--faint);text-align:left;font-weight:500;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+  .rtable td{padding:6px 10px;border-bottom:1px solid var(--line);color:var(--text);white-space:nowrap}
+  .rtable tr:last-child td{border-bottom:none}
+  .scrollx{overflow-x:auto;margin-top:4px;max-height:320px;overflow-y:auto}
+  .err{color:var(--red)}
+
+  /* KPI strip */
+  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-top:34px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+  .kpi .n{font-family:var(--display);font-size:28px;font-weight:700;letter-spacing:-.02em}
+  .kpi .l{color:var(--muted);font-size:12px;margin-top:2px}
+  .kpi.alert .n{color:var(--red)}
+
+  /* sections */
+  .section-title{font-family:var(--display);font-size:20px;font-weight:600;margin:40px 0 14px;letter-spacing:-.01em;
+                 display:flex;align-items:baseline;gap: 10px}
+  .section-title span{color:var(--faint);font-size:12.5px;font-family:var(--mono);font-weight:400}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px}
+  .card h3{font-size:13.5px;font-weight:600;color:var(--muted);margin-bottom:12px;text-transform:uppercase;letter-spacing:.06em}
+  .chartbox{position:relative;height:230px}
+
+  /* anomalies */
+  .anom{border-left:3px solid var(--line)}
+  .anom.critical{border-left-color:var(--red)}
+  .anom.warning{border-left-color:var(--amber)}
+  .anom.info{border-left-color:var(--blue)}
+  .anom .head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .anom .head h4{font-size:15px;font-weight:600}
+  .count-pill{font-family:var(--mono);font-size:13px;background:var(--bg);border:1px solid var(--line);
+              padding:2px 12px;border-radius:999px}
+  .anom .method{color:var(--faint);font-size:12px;font-family:var(--mono);margin-top:4px}
+  .anom details{margin-top:10px}
+  .anom summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+
+  footer{margin-top:60px;color:var(--faint);font-size:12.5px;font-family:var(--mono);text-align:center}
+
+  @media (max-width:900px){
+    .kpis{grid-template-columns:repeat(3,1fr)}
+    .grid2,.grid3{grid-template-columns:1fr}
+    .console h2{font-size:22px}
+  }
+  @media (max-width:560px){
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .qrow{flex-direction:column}
+    .qrow button{padding:12px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="mark">T</div>
+      <div>
+        <h1>TicketSense</h1>
+        <small>Support ticket intelligence · 500-ticket dataset</small>
+      </div>
+    </div>
+    <div class="health" id="health">
+      <span class="dot" id="healthDot"></span>
+      <span id="healthText">connecting…</span>
+    </div>
+  </header>
+
+  <!-- signature: the query console -->
+  <section class="console" aria-label="Natural language query console">
+    <h2>Ask the dataset anything.</h2>
+    <p class="sub">Questions are translated by an LLM into a validated query plan, executed on the data, then phrased back — the plan is shown with every answer.</p>
+    <div class="qrow">
+      <input id="qInput" type="text" placeholder='e.g. "How many critical tickets are unresolved?"'
+             aria-label="Your question" maxlength="500">
+      <button id="qBtn" onclick="ask()">Ask</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="answer" id="answer" role="status" aria-live="polite"></div>
+  </section>
+
+  <!-- KPIs -->
+  <div class="kpis" id="kpis"></div>
+
+  <!-- charts -->
+  <h2 class="section-title">Dataset overview <span>GET /api/stats</span></h2>
+  <div class="grid3">
+    <div class="card"><h3>Tickets by status</h3><div class="chartbox"><canvas id="chStatus"></canvas></div></div>
+    <div class="card"><h3>Tickets by priority</h3><div class="chartbox"><canvas id="chPriority"></canvas></div></div>
+    <div class="card"><h3>Avg rating by agent</h3><div class="chartbox"><canvas id="chAgents"></canvas></div></div>
+  </div>
+
+  <!-- anomalies -->
+  <h2 class="section-title">Anomaly report <span>GET /api/anomalies</span></h2>
+  <div id="anomalies" class="grid2"></div>
+
+  <footer>TicketSense · FastAPI + pandas + LLM query planning · API docs at <a href="/docs">/docs</a></footer>
+</div>
+
+<script>
+const SAMPLES = [
+  "How many tickets are currently open?",
+  "Which agent has the lowest average customer rating?",
+  "Show me all Critical tickets not resolved within 12 hours",
+  "What is the average customer rating for Technical tickets?",
+  "Which agent resolved the most tickets?",
+  "Average resolution time for Billing tickets"
+];
+const SEV_COLORS = {Critical:'#ff6b6b', High:'#ffb454', Medium:'#6bb8ff', Low:'#8ca99b',
+                    Open:'#ffb454', Resolved:'#58c989', Escalated:'#ff6b6b'};
+const esc = s => String(s ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- health ---------- */
+async function loadHealth(){
+  const dot = document.getElementById('healthDot'), txt = document.getElementById('healthText');
+  try{
+    const h = await (await fetch('/api/health')).json();
+    dot.className = 'dot ' + (h.llm_available ? 'ok' : 'warn');
+    txt.textContent = h.llm_available
+      ? `online · llm: ${h.llm_provider}`
+      : `online · llm off — fallback parser`;
+  }catch{ dot.className='dot'; txt.textContent='api unreachable'; }
+}
+
+/* ---------- query console ---------- */
+const chipsEl = document.getElementById('chips');
+SAMPLES.forEach(s=>{
+  const b=document.createElement('button'); b.className='chip'; b.textContent=s;
+  b.onclick=()=>{document.getElementById('qInput').value=s; ask();};
+  chipsEl.appendChild(b);
+});
+document.getElementById('qInput').addEventListener('keydown',e=>{if(e.key==='Enter')ask();});
+
+async function ask(){
+  const input=document.getElementById('qInput'), btn=document.getElementById('qBtn'),
+        box=document.getElementById('answer');
+  const q=input.value.trim(); if(!q) return;
+  btn.disabled=true; btn.textContent='Thinking…';
+  box.className='answer show'; box.innerHTML='<div class="text" style="color:var(--muted)">Planning query…</div>';
+  try{
+    const r=await fetch('/api/query',{method:'POST',headers:{'Content-Type':'application/json'},
+                                      body:JSON.stringify({question:q})});
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.detail || 'Query failed');
+    box.innerHTML=renderAnswer(d);
+  }catch(e){
+    box.innerHTML=`<div class="text err">Couldn't answer that: ${esc(e.message)}. Try rephrasing — e.g. one of the suggestions above.</div>`;
+  }finally{ btn.disabled=false; btn.textContent='Ask'; }
+}
+
+function renderAnswer(d){
+  let html=`<div class="meta">
+      <span class="badge ${d.mode}">${d.mode==='llm'?'LLM plan':'fallback parser'}</span>
+      <span class="badge">${esc(d.result.type)}</span>
+      <span class="badge">${d.latency_ms} ms</span>
+    </div>
+    <div class="text">${esc(d.answer)}</div>`;
+  if(d.result.type==='list' && d.result.rows?.length) html+=table(d.result.rows);
+  if(d.result.type==='group_rank' && d.result.groups?.length) html+=table(d.result.groups);
+  html+=`<details class="plan"><summary>executed query plan</summary>
+         <pre>${esc(JSON.stringify(d.plan,null,2))}</pre></details>`;
+  return html;
+}
+
+function table(rows){
+  const cols=Object.keys(rows[0]);
+  return `<div class="scrollx"><table class="rtable">
+    <thead><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td>${esc(r[c])}</td>`).join('')}</tr>`).join('')}</tbody>
+  </table></div>`;
+}
+
+/* ---------- stats + charts ---------- */
+Chart.defaults.color='#8ca99b'; Chart.defaults.borderColor='#233830';
+Chart.defaults.font.family="'IBM Plex Mono',monospace"; Chart.defaults.font.size=11;
+
+async function loadStats(){
+  const s=await (await fetch('/api/stats')).json();
+  const kpis=[
+    ['total_tickets','Total tickets'],['open','Open'],['escalated','Escalated'],
+    ['critical_unresolved','Critical unresolved','alert'],
+    ['avg_resolution_hrs','Avg resolution (h)'],['avg_rating','Avg rating ★'],
+  ];
+  document.getElementById('kpis').innerHTML=kpis.map(([k,l,cls])=>
+    `<div class="kpi ${cls||''}"><div class="n">${s[k]}</div><div class="l">${l}</div></div>`).join('');
+
+  const donut=(id,data)=>new Chart(document.getElementById(id),{type:'doughnut',
+    data:{labels:Object.keys(data),datasets:[{data:Object.values(data),
+      backgroundColor:Object.keys(data).map(k=>SEV_COLORS[k]||'#6bb8ff'),borderWidth:0}]},
+    options:{maintainAspectRatio:false,cutout:'62%',
+      plugins:{legend:{position:'bottom',labels:{boxWidth:10,padding:14}}}}});
+  donut('chStatus', s.by_status);
+
+  const pOrder=['Low','Medium','High','Critical'];
+  new Chart(document.getElementById('chPriority'),{type:'bar',
+    data:{labels:pOrder,datasets:[{data:pOrder.map(p=>s.by_priority[p]||0),
+      backgroundColor:pOrder.map(p=>SEV_COLORS[p]),borderRadius:6}]},
+    options:{maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{y:{beginAtZero:true,grid:{color:'#1a2a23'}},x:{grid:{display:false}}}}});
+
+  const agents=Object.keys(s.avg_rating_per_agent);
+  new Chart(document.getElementById('chAgents'),{type:'bar',
+    data:{labels:agents,datasets:[{data:agents.map(a=>s.avg_rating_per_agent[a]),
+      backgroundColor:agents.map(a=>s.avg_rating_per_agent[a]<3?'#ff6b6b':'#58c989'),borderRadius:6}]},
+    options:{maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false}},
+      scales:{x:{min:0,max:5,grid:{color:'#1a2a23'}},y:{grid:{display:false}}}}});
+}
+
+/* ---------- anomalies ---------- */
+async function loadAnomalies(){
+  const a=await (await fetch('/api/anomalies')).json();
+  document.getElementById('anomalies').innerHTML=a.detectors.map(det=>{
+    let body='';
+    if(det.tickets?.length) body=`<details><summary>show ${Math.min(det.tickets.length,25)} flagged tickets</summary>${table(det.tickets)}</details>`;
+    if(det.agents?.length) body=table(det.agents);
+    if(!det.count) body=`<div style="color:var(--faint);font-size:13px;margin-top:8px">No anomalies detected by this rule.</div>`;
+    return `<div class="card anom ${det.severity}">
+      <div class="head"><h4>${esc(det.title)}</h4><span class="count-pill">${det.count}</span></div>
+      <div class="method">${esc(det.method)}</div>${body}</div>`;
+  }).join('');
+}
+
+loadHealth(); loadStats(); loadAnomalies();
+</script>
+</body>
+</html>
